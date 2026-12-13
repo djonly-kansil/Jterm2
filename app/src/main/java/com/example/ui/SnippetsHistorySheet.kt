@@ -14,18 +14,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DeleteSweep
-import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.SubdirectoryArrowLeft
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
@@ -136,7 +129,7 @@ fun SnippetsHistorySheet(
             modifier = Modifier.testTag("clear_history_button"),
           ) {
             Icon(
-              imageVector = Icons.Rounded.DeleteSweep,
+              imageVector = JTermIcons.DeleteSweep,
               contentDescription = null,
               modifier = Modifier.size(18.dp),
             )
@@ -172,14 +165,14 @@ fun SnippetsHistorySheet(
           selected = selectedTab == 0,
           onClick = { selectedTab = 0 },
           text = { Text("Bookmark (${filteredBookmarks.size})") },
-          icon = { Icon(Icons.Rounded.Bookmark, contentDescription = null) },
+          icon = { Icon(JTermIcons.Bookmark, contentDescription = null) },
           modifier = Modifier.testTag("tab_bookmarks"),
         )
         Tab(
           selected = selectedTab == 1,
           onClick = { selectedTab = 1 },
           text = { Text("Riwayat (${filteredHistory.size})") },
-          icon = { Icon(Icons.Rounded.History, contentDescription = null) },
+          icon = { Icon(JTermIcons.History, contentDescription = null) },
           modifier = Modifier.testTag("tab_history"),
         )
       }
@@ -194,7 +187,7 @@ fun SnippetsHistorySheet(
           if (filteredBookmarks.isEmpty()) {
             item {
               EmptySheetState(
-                icon = Icons.Outlined.BookmarkBorder,
+                icon = JTermIcons.BookmarkBorder,
                 message = "Belum ada bookmark perintah yang cocok.",
               )
             }
@@ -219,7 +212,7 @@ fun SnippetsHistorySheet(
           if (filteredHistory.isEmpty()) {
             item {
               EmptySheetState(
-                icon = Icons.Rounded.History,
+                icon = JTermIcons.History,
                 message = "Belum ada riwayat perintah yang dijalankan.",
               )
             }
@@ -334,7 +327,7 @@ private fun BookmarkCard(
 
       IconButton(onClick = onTogglePin) {
         Icon(
-          imageVector = if (bookmark.isPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
+          imageVector = if (bookmark.isPinned) JTermIcons.PushPinFilled else JTermIcons.PushPinOutlined,
           contentDescription = if (bookmark.isPinned) "Lepas pin" else "Sematkan",
           tint =
             if (bookmark.isPinned) MaterialTheme.colorScheme.primary
@@ -344,7 +337,7 @@ private fun BookmarkCard(
 
       IconButton(onClick = onInsert) {
         Icon(
-          imageVector = Icons.Rounded.SubdirectoryArrowLeft,
+          imageVector = JTermIcons.SubdirectoryArrowLeft,
           contentDescription = "Sisipkan perintah",
         )
       }
@@ -394,14 +387,14 @@ private fun HistoryCard(
 
       IconButton(onClick = onBookmark) {
         Icon(
-          imageVector = Icons.Outlined.BookmarkBorder,
+          imageVector = JTermIcons.BookmarkBorder,
           contentDescription = "Simpan ke bookmark",
         )
       }
 
       IconButton(onClick = onInsert) {
         Icon(
-          imageVector = Icons.Rounded.SubdirectoryArrowLeft,
+          imageVector = JTermIcons.SubdirectoryArrowLeft,
           contentDescription = "Sisipkan perintah",
         )
       }

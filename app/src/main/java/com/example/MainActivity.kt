@@ -109,7 +109,14 @@ class MainActivity : ComponentActivity() {
             exportDocumentLauncher.launch("jterm_log_$stamp.txt")
           },
           onConsumeSnackbar = viewModel::consumeSnackbar,
+          onShowSnackbar = viewModel::showSnackbar,
           onBuildPlainLog = viewModel::buildPlainLogText,
+          onPasteToPrompt = viewModel::pasteToPrompt,
+          onToggleSelectionMode = viewModel::toggleSelectionMode,
+          onExitSelectionMode = viewModel::exitSelectionMode,
+          onToggleBlockSelection = viewModel::toggleBlockSelection,
+          onBuildSelectedLog = viewModel::buildSelectedBlocksText,
+          onCompleteSelectedCopy = viewModel::completeSelectedCopy,
         )
       }
     }

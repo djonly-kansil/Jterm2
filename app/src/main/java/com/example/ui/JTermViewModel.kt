@@ -64,11 +64,50 @@ data class TerminalLine(
   val kind: LineKind,
 )
 
+data class SessionBlock(
+  val id: Long,
+  val headerText: String,
+  val lines: List<TerminalLine>,
+)
+
+fun groupSessionBlocks(lines: List<TerminalLine>): List<SessionBlock> {
+  if (lines.isEmpty()) return emptyList()
+  val blocks = mutableListOf<SessionBlock>()
+  var currentLines = mutableListOf<TerminalLine>()
+  var currentId = lines.first().id
+  var currentHeader = "Sesi Sistem"
+
+  for (line in lines) {
+    if (line.kind == LineKind.COMMAND) {
+      if (currentLines.isNotEmpty()) {
+        blocks.add(SessionBlock(id = currentId, headerText = currentHeader, lines = currentLines))
+        currentLines = mutableListOf()
+      }
+      currentId = line.id
+      currentHeader = line.text
+      currentLines.add(line)
+    } else {
+      if (currentLines.isEmpty()) {
+        currentId = line.id
+        currentHeader = "Sesi Sistem"
+      }
+      currentLines.add(line)
+    }
+  }
+
+  if (currentLines.isNotEmpty()) {
+    blocks.add(SessionBlock(id = currentId, headerText = currentHeader, lines = currentLines))
+  }
+  return blocks
+}
+
 data class JTermUiState(
   val connectionStatus: ConnectionStatus = ConnectionStatus.Disconnected,
   val lines: List<TerminalLine> = emptyList(),
   val commandInput: String = "",
   val isCtrlActive: Boolean = false,
+  val isSelectionMode: Boolean = false,
+  val selectedBlockIds: Set<Long> = emptySet(),
   val historyCursor: Int = -1,
   val snackbarMessage: String? = null,
 )
@@ -99,7 +138,7 @@ class JTermViewModel(application: Application) : AndroidViewModel(application) {
             ),
             TerminalLine(
               id = lineIdCounter.getAndIncrement(),
-              text = "Ketuk 'Pairing & Hubungkan' untuk mendeteksi port mDNS secara otomatis.",
+              text = "Ketuk area terminal untuk mengetik perintah langsung di prompt '$'.",
               kind = LineKind.SYSTEM,
             ),
           )
@@ -486,11 +525,84 @@ class JTermViewModel(application: Application) : AndroidViewModel(application) {
   }
 
   fun clearTerminal() {
-    _uiState.update { it.copy(lines = emptyList()) }
+    _uiState.update {
+      it.copy(lines = emptyList(), isSelectionMode = false, selectedBlockIds = emptySet())
+    }
   }
 
   fun insertCommandToInput(command: String) {
-    _uiState.update { it.copy(commandInput = command, historyCursor = -1) }
+    _uiState.update {
+      it.copy(
+        commandInput = command,
+        historyCursor = -1,
+        isSelectionMode = false,
+        selectedBlockIds = emptySet(),
+      )
+    }
+  }
+
+  fun pasteToPrompt(rawClipboardText: String?) {
+    val clean = rawClipboardText?.replace("\r\n", "\n")?.trimEnd('\n', '\r')
+    if (clean.isNullOrEmpty()) {
+      _uiState.update { it.copy(snackbarMessage = "Clipboard kosong.") }
+      return
+    }
+    _uiState.update {
+      it.copy(
+        commandInput = it.commandInput + clean,
+        historyCursor = -1,
+        isCtrlActive = false,
+        isSelectionMode = false,
+        selectedBlockIds = emptySet(),
+      )
+    }
+  }
+
+  fun toggleSelectionMode() {
+    val state = _uiState.value
+    if (state.isSelectionMode) {
+      _uiState.update { it.copy(isSelectionMode = false, selectedBlockIds = emptySet()) }
+    } else if (state.lines.isEmpty()) {
+      _uiState.update { it.copy(snackbarMessage = "Belum ada sesi terminal untuk dipilih.") }
+    } else {
+      _uiState.update { it.copy(isSelectionMode = true, selectedBlockIds = emptySet()) }
+    }
+  }
+
+  fun exitSelectionMode() {
+    _uiState.update { it.copy(isSelectionMode = false, selectedBlockIds = emptySet()) }
+  }
+
+  fun toggleBlockSelection(blockId: Long) {
+    _uiState.update { current ->
+      val next =
+        if (blockId in current.selectedBlockIds) current.selectedBlockIds - blockId
+        else current.selectedBlockIds + blockId
+      current.copy(selectedBlockIds = next)
+    }
+  }
+
+  fun buildSelectedBlocksText(): String {
+    val state = _uiState.value
+    if (state.selectedBlockIds.isEmpty()) return ""
+    val blocks = groupSessionBlocks(state.lines).filter { it.id in state.selectedBlockIds }
+    return blocks.joinToString(separator = "\n\n") { block ->
+      block.lines.joinToString(separator = "\n") { AnsiTerminalParser.stripAnsi(it.text) }
+    }
+  }
+
+  fun completeSelectedCopy(copiedBlockCount: Int) {
+    _uiState.update {
+      it.copy(
+        isSelectionMode = false,
+        selectedBlockIds = emptySet(),
+        snackbarMessage = "$copiedBlockCount sesi disalin ke clipboard.",
+      )
+    }
+  }
+
+  fun showSnackbar(message: String) {
+    _uiState.update { it.copy(snackbarMessage = message) }
   }
 
   fun saveBookmark(title: String, command: String, isPinned: Boolean = false) {

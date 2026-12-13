@@ -19,12 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Link
-import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.StopCircle
-import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
@@ -141,7 +136,7 @@ fun PairingSheet(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
           ) {
             Icon(
-              imageVector = Icons.Rounded.NotificationsActive,
+              imageVector = JTermIcons.NotificationsActive,
               contentDescription = "Izin notifikasi pairing",
               tint = MaterialTheme.colorScheme.onTertiaryContainer,
             )
@@ -187,7 +182,7 @@ fun PairingSheet(
               horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
               Icon(
-                imageVector = Icons.Rounded.Radar,
+                imageVector = JTermIcons.Radar,
                 contentDescription = "Radar mDNS",
                 tint = MaterialTheme.colorScheme.primary,
               )
@@ -206,7 +201,7 @@ fun PairingSheet(
                 modifier = Modifier.testTag("stop_mdns_button"),
               ) {
                 Icon(
-                  imageVector = Icons.Rounded.StopCircle,
+                  imageVector = JTermIcons.StopCircle,
                   contentDescription = null,
                   modifier = Modifier.size(18.dp),
                 )
@@ -290,7 +285,7 @@ fun PairingSheet(
               modifier = Modifier.weight(1f).testTag("auto_connect_button"),
             ) {
               Icon(
-                imageVector = Icons.Rounded.Link,
+                imageVector = JTermIcons.Link,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
               )
@@ -356,7 +351,7 @@ fun PairingSheet(
           singleLine = true,
           keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
           leadingIcon = {
-            Icon(imageVector = Icons.Rounded.VpnKey, contentDescription = "Kode pairing")
+            Icon(imageVector = JTermIcons.VpnKey, contentDescription = "Kode pairing")
           },
           textStyle =
             MaterialTheme.typography.bodyLarge.copy(fontFamily = JetBrainsMonoFontFamily),

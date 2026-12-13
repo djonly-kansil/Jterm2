@@ -14,7 +14,11 @@
     <string name="action_share_log">Bagikan Log</string>
     <string name="action_clear_log">Bersihkan Terminal</string>
     <string name="action_send">Kirim</string>
-    <string name="hint_command_input">Ketik perintah shell…</string>
+    <string name="action_paste">Paste</string>
+    <string name="action_select">Select</string>
+    <string name="action_copy">Copy</string>
+    <string name="action_copy_all">Copy All</string>
+    <string name="hint_command_input">ketik perintah di sini…</string>
     <string name="notif_channel_pairing_name">Pairing Wireless Debugging</string>
     <string name="notif_channel_pairing_desc">Notifikasi interaktif untuk memasukkan kode pairing ADB 6 digit dari Opsi Pengembang</string>
     <string name="notif_pairing_title">Port Pairing ADB Terdeteksi</string>

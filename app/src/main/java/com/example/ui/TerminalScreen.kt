@@ -1,5 +1,6 @@
 package com.example.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
@@ -8,10 +9,12 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -40,21 +43,10 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.material.icons.rounded.ArrowDownward
-import androidx.compose.material.icons.rounded.Bookmark
-import androidx.compose.material.icons.rounded.CleaningServices
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.LinkOff
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Terminal
-import androidx.compose.material.icons.rounded.TextDecrease
-import androidx.compose.material.icons.rounded.TextIncrease
-import androidx.compose.material.icons.rounded.WifiTethering
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
@@ -63,7 +55,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -89,15 +81,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -143,17 +141,50 @@ fun TerminalScreen(
   onShareLog: () -> Unit,
   onExportLog: () -> Unit,
   onConsumeSnackbar: () -> Unit,
+  onShowSnackbar: (String) -> Unit,
   onBuildPlainLog: () -> String,
+  onPasteToPrompt: (String?) -> Unit,
+  onToggleSelectionMode: () -> Unit,
+  onExitSelectionMode: () -> Unit,
+  onToggleBlockSelection: (Long) -> Unit,
+  onBuildSelectedLog: () -> String,
+  onCompleteSelectedCopy: (Int) -> Unit,
 ) {
   val terminalColors = LocalTerminalColors.current
   val snackbarHostState = remember { SnackbarHostState() }
   val clipboardManager = LocalClipboardManager.current
+  val focusManager = LocalFocusManager.current
+  val keyboardController = LocalSoftwareKeyboardController.current
+  val promptFocusRequester = remember { FocusRequester() }
   val listState = rememberLazyListState()
   val coroutineScope = rememberCoroutineScope()
 
   var showPairingSheet by rememberSaveable { mutableStateOf(false) }
   var showSnippetsSheet by rememberSaveable { mutableStateOf(false) }
   var showOverflowMenu by rememberSaveable { mutableStateOf(false) }
+
+  var promptFieldValue by remember {
+    mutableStateOf(
+      TextFieldValue(
+        text = uiState.commandInput,
+        selection = TextRange(uiState.commandInput.length),
+      )
+    )
+  }
+
+  LaunchedEffect(uiState.commandInput) {
+    if (promptFieldValue.text != uiState.commandInput) {
+      promptFieldValue =
+        TextFieldValue(
+          text = uiState.commandInput,
+          selection = TextRange(uiState.commandInput.length),
+        )
+    }
+  }
+
+  BackHandler(enabled = uiState.isSelectionMode) {
+    onExitSelectionMode()
+  }
 
   LaunchedEffect(uiState.snackbarMessage) {
     val msg = uiState.snackbarMessage
@@ -163,16 +194,28 @@ fun TerminalScreen(
     }
   }
 
-  LaunchedEffect(uiState.lines.size, preferences.autoScroll) {
-    if (preferences.autoScroll && uiState.lines.isNotEmpty()) {
-      listState.animateScrollToItem(uiState.lines.lastIndex)
+  val sessionBlocks = remember(uiState.lines) { groupSessionBlocks(uiState.lines) }
+  val totalListCount = if (uiState.isSelectionMode) sessionBlocks.size else uiState.lines.size + 1
+
+  LaunchedEffect(uiState.lines.size, preferences.autoScroll, uiState.isSelectionMode) {
+    if (preferences.autoScroll && !uiState.isSelectionMode && totalListCount > 0) {
+      listState.animateScrollToItem(totalListCount - 1)
     }
   }
 
-  val showJumpToBottom by remember {
+  val showJumpToBottom by remember(totalListCount) {
     derivedStateOf {
       val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-      uiState.lines.size > 4 && lastVisible < uiState.lines.lastIndex - 2
+      totalListCount > 5 && lastVisible < totalListCount - 2
+    }
+  }
+
+  fun focusInlinePrompt() {
+    if (!uiState.isSelectionMode) {
+      runCatching {
+        promptFocusRequester.requestFocus()
+        keyboardController?.show()
+      }
     }
   }
 
@@ -216,7 +259,7 @@ fun TerminalScreen(
             modifier = Modifier.testTag("open_pairing_sheet_button"),
           ) {
             Icon(
-              imageVector = Icons.Rounded.WifiTethering,
+              imageVector = JTermIcons.WifiTethering,
               contentDescription = "Wireless Debugging & Pairing",
               tint =
                 if (uiState.connectionStatus is ConnectionStatus.Connected) {
@@ -232,7 +275,7 @@ fun TerminalScreen(
             modifier = Modifier.testTag("open_snippets_sheet_button"),
           ) {
             Icon(
-              imageVector = Icons.Rounded.Bookmark,
+              imageVector = JTermIcons.Bookmark,
               contentDescription = stringResource(R.string.action_bookmarks),
             )
           }
@@ -259,26 +302,15 @@ fun TerminalScreen(
               )
               DropdownMenuItem(
                 text = { Text(stringResource(R.string.action_export_log)) },
-                leadingIcon = { Icon(Icons.Rounded.Download, contentDescription = null) },
+                leadingIcon = { Icon(JTermIcons.Download, contentDescription = null) },
                 onClick = {
                   showOverflowMenu = false
                   onExportLog()
                 },
               )
               DropdownMenuItem(
-                text = { Text("Salin Semua Log") },
-                leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null) },
-                onClick = {
-                  showOverflowMenu = false
-                  clipboardManager.setText(AnnotatedString(onBuildPlainLog()))
-                  coroutineScope.launch {
-                    snackbarHostState.showSnackbar("Log terminal disalin ke clipboard.")
-                  }
-                },
-              )
-              DropdownMenuItem(
                 text = { Text("Perbesar Font (${preferences.fontSizeSp}sp)") },
-                leadingIcon = { Icon(Icons.Rounded.TextIncrease, contentDescription = null) },
+                leadingIcon = { Icon(JTermIcons.TextIncrease, contentDescription = null) },
                 onClick = {
                   showOverflowMenu = false
                   onAdjustFontSize(+1)
@@ -286,7 +318,7 @@ fun TerminalScreen(
               )
               DropdownMenuItem(
                 text = { Text("Perkecil Font (${preferences.fontSizeSp}sp)") },
-                leadingIcon = { Icon(Icons.Rounded.TextDecrease, contentDescription = null) },
+                leadingIcon = { Icon(JTermIcons.TextDecrease, contentDescription = null) },
                 onClick = {
                   showOverflowMenu = false
                   onAdjustFontSize(-1)
@@ -296,7 +328,7 @@ fun TerminalScreen(
                 text = {
                   Text(if (preferences.autoScroll) "Auto-scroll: Aktif" else "Auto-scroll: Mati")
                 },
-                leadingIcon = { Icon(Icons.Rounded.ArrowDownward, contentDescription = null) },
+                leadingIcon = { Icon(JTermIcons.ArrowDownward, contentDescription = null) },
                 onClick = {
                   showOverflowMenu = false
                   onToggleAutoScroll()
@@ -304,7 +336,7 @@ fun TerminalScreen(
               )
               DropdownMenuItem(
                 text = { Text(stringResource(R.string.action_clear_log)) },
-                leadingIcon = { Icon(Icons.Rounded.CleaningServices, contentDescription = null) },
+                leadingIcon = { Icon(JTermIcons.CleaningServices, contentDescription = null) },
                 onClick = {
                   showOverflowMenu = false
                   onClearTerminal()
@@ -313,7 +345,7 @@ fun TerminalScreen(
               if (uiState.connectionStatus is ConnectionStatus.Connected) {
                 DropdownMenuItem(
                   text = { Text(stringResource(R.string.action_disconnect)) },
-                  leadingIcon = { Icon(Icons.Rounded.LinkOff, contentDescription = null) },
+                  leadingIcon = { Icon(JTermIcons.LinkOff, contentDescription = null) },
                   onClick = {
                     showOverflowMenu = false
                     onDisconnect()
@@ -346,6 +378,39 @@ fun TerminalScreen(
         Column(
           modifier = Modifier.weight(1f).fillMaxHeight(),
         ) {
+          TopClipboardActionBar(
+            isSelectionMode = uiState.isSelectionMode,
+            selectedCount = uiState.selectedBlockIds.size,
+            onPaste = {
+              val clipText = clipboardManager.getText()?.text
+              onPasteToPrompt(clipText)
+              focusInlinePrompt()
+            },
+            onSelectOrCopy = {
+              if (uiState.isSelectionMode && uiState.selectedBlockIds.isNotEmpty()) {
+                val selectedText = onBuildSelectedLog()
+                if (selectedText.isNotEmpty()) {
+                  clipboardManager.setText(AnnotatedString(selectedText))
+                  onCompleteSelectedCopy(uiState.selectedBlockIds.size)
+                }
+              } else {
+                focusManager.clearFocus()
+                keyboardController?.hide()
+                onToggleSelectionMode()
+              }
+            },
+            onCancelSelection = onExitSelectionMode,
+            onCopyAll = {
+              val fullLog = onBuildPlainLog()
+              if (fullLog.isBlank()) {
+                onShowSnackbar("Terminal masih kosong.")
+              } else {
+                clipboardManager.setText(AnnotatedString(fullLog))
+                onShowSnackbar("Semua sesi disalin ke clipboard.")
+              }
+            },
+          )
+
           AnimatedVisibility(
             visible = uiState.connectionStatus !is ConnectionStatus.Connected && !isWideLayout
           ) {
@@ -369,27 +434,52 @@ fun TerminalScreen(
                 .background(terminalColors.canvasBackground)
                 .border(
                   width = 1.dp,
-                  color = MaterialTheme.colorScheme.outlineVariant,
+                  color =
+                    if (uiState.isSelectionMode) MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
+                    else MaterialTheme.colorScheme.outlineVariant,
                   shape = RoundedCornerShape(16.dp),
                 )
+                .clickable(
+                  enabled = !uiState.isSelectionMode,
+                  interactionSource = remember { MutableInteractionSource() },
+                  indication = null,
+                  onClick = { focusInlinePrompt() },
+                )
           ) {
-            if (uiState.lines.isEmpty()) {
-              Column(
-                modifier = Modifier.align(Alignment.Center).padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-              ) {
-                Icon(
-                  imageVector = Icons.Rounded.Terminal,
-                  contentDescription = null,
-                  tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
-                  modifier = Modifier.size(40.dp),
-                )
-                Text(
-                  text = "Terminal bersih",
-                  style = MaterialTheme.typography.titleMedium,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            if (uiState.isSelectionMode) {
+              Column(modifier = Modifier.fillMaxSize()) {
+                Surface(
+                  color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f),
+                  modifier = Modifier.fillMaxWidth(),
+                ) {
+                  Text(
+                    text =
+                      if (uiState.selectedBlockIds.isEmpty()) {
+                        "Ketuk sesi di bawah untuk memilih, lalu tekan Copy."
+                      } else {
+                        "${uiState.selectedBlockIds.size} sesi dipilih — ketuk Copy di atas."
+                      },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                  )
+                }
+
+                LazyColumn(
+                  state = listState,
+                  contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                  verticalArrangement = Arrangement.spacedBy(8.dp),
+                  modifier = Modifier.weight(1f).fillMaxWidth().testTag("terminal_selection_list"),
+                ) {
+                  items(sessionBlocks, key = { it.id }) { block ->
+                    SelectableSessionBlockCard(
+                      block = block,
+                      isSelected = block.id in uiState.selectedBlockIds,
+                      fontSizeSp = preferences.fontSizeSp,
+                      onToggle = { onToggleBlockSelection(block.id) },
+                    )
+                  }
+                }
               }
             } else {
               SelectionContainer {
@@ -405,6 +495,26 @@ fun TerminalScreen(
                       fontSizeSp = preferences.fontSizeSp,
                     )
                   }
+
+                  item(key = "inline_terminal_prompt") {
+                    InlineTerminalPromptRow(
+                      value = promptFieldValue,
+                      fontSizeSp = preferences.fontSizeSp,
+                      focusRequester = promptFocusRequester,
+                      onValueChange = { next ->
+                        promptFieldValue = next
+                        onCommandInputChange(next.text)
+                      },
+                      onSend = {
+                        onSendCommand()
+                        coroutineScope.launch {
+                          if (uiState.lines.isNotEmpty()) {
+                            listState.animateScrollToItem(uiState.lines.size)
+                          }
+                        }
+                      },
+                    )
+                  }
                 }
               }
             }
@@ -413,8 +523,8 @@ fun TerminalScreen(
               SmallFloatingActionButton(
                 onClick = {
                   coroutineScope.launch {
-                    if (uiState.lines.isNotEmpty()) {
-                      listState.animateScrollToItem(uiState.lines.lastIndex)
+                    if (totalListCount > 0) {
+                      listState.animateScrollToItem(totalListCount - 1)
                     }
                   }
                 },
@@ -424,34 +534,26 @@ fun TerminalScreen(
                   Modifier.align(Alignment.BottomEnd).padding(12.dp).testTag("scroll_bottom_fab"),
               ) {
                 Icon(
-                  imageVector = Icons.Rounded.ArrowDownward,
+                  imageVector = JTermIcons.ArrowDownward,
                   contentDescription = "Gulir ke bawah",
                 )
               }
             }
           }
 
-          AnimatedVisibility(visible = uiState.isCtrlActive) {
-            CtrlShortcutsRow(onCtrlShortcut = onCtrlShortcut)
+          if (!uiState.isSelectionMode) {
+            AnimatedVisibility(visible = uiState.isCtrlActive) {
+              CtrlShortcutsRow(onCtrlShortcut = onCtrlShortcut)
+            }
+
+            QuickKeysToolbar(
+              isCtrlActive = uiState.isCtrlActive,
+              onQuickKey = { key ->
+                onQuickKey(key)
+                focusInlinePrompt()
+              },
+            )
           }
-
-          QuickKeysToolbar(
-            isCtrlActive = uiState.isCtrlActive,
-            onQuickKey = onQuickKey,
-          )
-
-          CommandInputDock(
-            value = uiState.commandInput,
-            onValueChange = onCommandInputChange,
-            onSend = onSendCommand,
-            onBookmarkCurrent = {
-              if (uiState.commandInput.isNotBlank()) {
-                onSaveBookmark(uiState.commandInput.take(28), uiState.commandInput)
-              } else {
-                showSnippetsSheet = true
-              }
-            },
-          )
         }
       }
     }
@@ -479,13 +581,305 @@ fun TerminalScreen(
       bookmarks = bookmarks,
       history = history,
       onRunCommand = onExecuteCommand,
-      onInsertCommand = onInsertCommand,
+      onInsertCommand = { cmd ->
+        onInsertCommand(cmd)
+        focusInlinePrompt()
+      },
       onSaveBookmark = onSaveBookmark,
       onTogglePinBookmark = onTogglePinBookmark,
       onDeleteBookmark = onDeleteBookmark,
       onClearHistory = onClearHistory,
       onDismiss = { showSnippetsSheet = false },
     )
+  }
+}
+
+@Composable
+private fun TopClipboardActionBar(
+  isSelectionMode: Boolean,
+  selectedCount: Int,
+  onPaste: () -> Unit,
+  onSelectOrCopy: () -> Unit,
+  onCancelSelection: () -> Unit,
+  onCopyAll: () -> Unit,
+) {
+  Surface(
+    color = MaterialTheme.colorScheme.surfaceContainerLow,
+    modifier = Modifier.fillMaxWidth(),
+  ) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+      Row(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        CompactActionChip(
+          label = stringResource(R.string.action_paste),
+          icon = JTermIcons.ContentPaste,
+          highlighted = false,
+          onClick = onPaste,
+          modifier = Modifier.testTag("top_paste_button"),
+        )
+
+        val isCopyReady = isSelectionMode && selectedCount > 0
+        CompactActionChip(
+          label =
+            if (isCopyReady) "${stringResource(R.string.action_copy)} ($selectedCount)"
+            else stringResource(R.string.action_select),
+          icon = if (isCopyReady) JTermIcons.ContentCopy else JTermIcons.SelectAll,
+          highlighted = isSelectionMode,
+          emphasized = isCopyReady,
+          onClick = onSelectOrCopy,
+          modifier = Modifier.testTag("top_select_copy_button"),
+        )
+
+        if (isSelectionMode) {
+          Surface(
+            onClick = onCancelSelection,
+            shape = RoundedCornerShape(10.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.minimumInteractiveComponentSize().testTag("cancel_selection_button"),
+          ) {
+            Box(
+              contentAlignment = Alignment.Center,
+              modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.Close,
+                contentDescription = "Batal pilih sesi",
+                modifier = Modifier.size(18.dp),
+              )
+            }
+          }
+        }
+
+        CompactActionChip(
+          label = stringResource(R.string.action_copy_all),
+          icon = JTermIcons.ContentCopy,
+          highlighted = false,
+          onClick = onCopyAll,
+          modifier = Modifier.testTag("top_copy_all_button"),
+        )
+      }
+      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+    }
+  }
+}
+
+@Composable
+private fun CompactActionChip(
+  label: String,
+  icon: ImageVector,
+  highlighted: Boolean,
+  emphasized: Boolean = false,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val containerColor =
+    when {
+      emphasized -> MaterialTheme.colorScheme.primary
+      highlighted -> MaterialTheme.colorScheme.primaryContainer
+      else -> MaterialTheme.colorScheme.surfaceContainer
+    }
+  val contentColor =
+    when {
+      emphasized -> MaterialTheme.colorScheme.onPrimary
+      highlighted -> MaterialTheme.colorScheme.onPrimaryContainer
+      else -> MaterialTheme.colorScheme.onSurface
+    }
+  val borderColor =
+    if (highlighted || emphasized) MaterialTheme.colorScheme.primary
+    else MaterialTheme.colorScheme.outlineVariant
+
+  Surface(
+    onClick = onClick,
+    shape = RoundedCornerShape(10.dp),
+    color = containerColor,
+    contentColor = contentColor,
+    border = BorderStroke(1.dp, borderColor),
+    modifier = modifier.minimumInteractiveComponentSize(),
+  ) {
+    Row(
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+      modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+    ) {
+      Icon(
+        imageVector = icon,
+        contentDescription = null,
+        modifier = Modifier.size(16.dp),
+      )
+      Text(
+        text = label,
+        style =
+          MaterialTheme.typography.labelLarge.copy(
+            fontWeight = if (emphasized || highlighted) FontWeight.SemiBold else FontWeight.Medium
+          ),
+        maxLines = 1,
+      )
+    }
+  }
+}
+
+@Composable
+private fun InlineTerminalPromptRow(
+  value: TextFieldValue,
+  fontSizeSp: Int,
+  focusRequester: FocusRequester,
+  onValueChange: (TextFieldValue) -> Unit,
+  onSend: () -> Unit,
+) {
+  val terminalColors = LocalTerminalColors.current
+  Row(
+    verticalAlignment = Alignment.CenterVertically,
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .padding(top = 6.dp, bottom = 12.dp)
+        .clickable(
+          interactionSource = remember { MutableInteractionSource() },
+          indication = null,
+          onClick = { runCatching { focusRequester.requestFocus() } },
+        ),
+  ) {
+    Text(
+      text = "$ ",
+      style =
+        TextStyle(
+          fontFamily = JetBrainsMonoFontFamily,
+          fontWeight = FontWeight.Bold,
+          fontSize = fontSizeSp.sp,
+          lineHeight = (fontSizeSp + 5).sp,
+          color = terminalColors.commandPrompt,
+        ),
+    )
+
+    BasicTextField(
+      value = value,
+      onValueChange = onValueChange,
+      singleLine = true,
+      cursorBrush = SolidColor(terminalColors.commandPrompt),
+      textStyle =
+        TextStyle(
+          fontFamily = JetBrainsMonoFontFamily,
+          fontWeight = FontWeight.SemiBold,
+          fontSize = fontSizeSp.sp,
+          lineHeight = (fontSizeSp + 5).sp,
+          color = terminalColors.commandPrompt,
+        ),
+      keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+      keyboardActions = KeyboardActions(onSend = { onSend() }),
+      decorationBox = { innerTextField ->
+        Box(modifier = Modifier.fillMaxWidth()) {
+          if (value.text.isEmpty()) {
+            Text(
+              text = stringResource(R.string.hint_command_input),
+              style =
+                TextStyle(
+                  fontFamily = JetBrainsMonoFontFamily,
+                  fontSize = fontSizeSp.sp,
+                  lineHeight = (fontSizeSp + 5).sp,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                ),
+            )
+          }
+          innerTextField()
+        }
+      },
+      modifier =
+        Modifier
+          .weight(1f)
+          .focusRequester(focusRequester)
+          .testTag("inline_terminal_input"),
+    )
+  }
+}
+
+@Composable
+private fun SelectableSessionBlockCard(
+  block: SessionBlock,
+  isSelected: Boolean,
+  fontSizeSp: Int,
+  onToggle: () -> Unit,
+) {
+  val terminalColors = LocalTerminalColors.current
+  val containerColor =
+    if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
+    else MaterialTheme.colorScheme.surfaceContainerLowest
+  val borderColor =
+    if (isSelected) terminalColors.commandPrompt
+    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+
+  Surface(
+    onClick = onToggle,
+    shape = RoundedCornerShape(12.dp),
+    color = containerColor,
+    border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, borderColor),
+    modifier = Modifier.fillMaxWidth().testTag("session_block_${block.id}"),
+  ) {
+    Column(
+      modifier = Modifier.fillMaxWidth().padding(10.dp),
+      verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Text(
+          text = block.headerText,
+          style =
+            MaterialTheme.typography.labelSmall.copy(
+              fontFamily = JetBrainsMonoFontFamily,
+              fontWeight = FontWeight.SemiBold,
+            ),
+          color = if (isSelected) terminalColors.commandPrompt else MaterialTheme.colorScheme.onSurfaceVariant,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(8.dp))
+        Box(
+          contentAlignment = Alignment.Center,
+          modifier =
+            Modifier
+              .size(22.dp)
+              .clip(CircleShape)
+              .background(
+                if (isSelected) terminalColors.commandPrompt
+                else MaterialTheme.colorScheme.surfaceContainerHigh
+              )
+              .border(
+                width = 1.dp,
+                color =
+                  if (isSelected) terminalColors.commandPrompt
+                  else MaterialTheme.colorScheme.outline,
+                shape = CircleShape,
+              ),
+        ) {
+          if (isSelected) {
+            Icon(
+              imageVector = Icons.Rounded.Check,
+              contentDescription = "Dipilih",
+              tint = MaterialTheme.colorScheme.onPrimary,
+              modifier = Modifier.size(14.dp),
+            )
+          }
+        }
+      }
+
+      block.lines.forEach { line ->
+        TerminalOutputRow(
+          line = line,
+          fontSizeSp = fontSizeSp,
+        )
+      }
+    }
   }
 }
 
@@ -559,7 +953,7 @@ private fun ConnectionActionBanner(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
       ) {
         Icon(
-          imageVector = Icons.Rounded.Radar,
+          imageVector = JTermIcons.Radar,
           contentDescription = null,
           tint = MaterialTheme.colorScheme.primary,
         )
@@ -801,9 +1195,9 @@ private fun QuickKeysToolbar(
         contentColor = contentColor,
         border =
           if (highlighted) {
-            androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+            BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
           } else {
-            androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
           },
         modifier =
           Modifier
@@ -812,7 +1206,7 @@ private fun QuickKeysToolbar(
       ) {
         Box(
           contentAlignment = Alignment.Center,
-          modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+          modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
         ) {
           Text(
             text = key.label,
@@ -823,93 +1217,6 @@ private fun QuickKeysToolbar(
               ),
           )
         }
-      }
-    }
-  }
-}
-
-@Composable
-private fun CommandInputDock(
-  value: String,
-  onValueChange: (String) -> Unit,
-  onSend: () -> Unit,
-  onBookmarkCurrent: () -> Unit,
-) {
-  Surface(
-    color = MaterialTheme.colorScheme.surfaceContainerLow,
-    shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
-    tonalElevation = 2.dp,
-    modifier = Modifier.fillMaxWidth(),
-  ) {
-    Row(
-      modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-      Text(
-        text = "$",
-        style =
-          TextStyle(
-            fontFamily = JetBrainsMonoFontFamily,
-            fontWeight = FontWeight.Bold,
-            fontSize = 16.sp,
-            color = MaterialTheme.colorScheme.primary,
-          ),
-        modifier = Modifier.padding(start = 4.dp),
-      )
-
-      BasicTextField(
-        value = value,
-        onValueChange = onValueChange,
-        singleLine = true,
-        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-        textStyle =
-          TextStyle(
-            fontFamily = JetBrainsMonoFontFamily,
-            fontSize = 14.sp,
-            color = MaterialTheme.colorScheme.onSurface,
-          ),
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-        keyboardActions = KeyboardActions(onSend = { onSend() }),
-        decorationBox = { innerTextField ->
-          Box(modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
-            if (value.isEmpty()) {
-              Text(
-                text = stringResource(R.string.hint_command_input),
-                style =
-                  TextStyle(
-                    fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 14.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                  ),
-              )
-            }
-            innerTextField()
-          }
-        },
-        modifier = Modifier.weight(1f).testTag("command_input_field"),
-      )
-
-      IconButton(
-        onClick = onBookmarkCurrent,
-        modifier = Modifier.testTag("bookmark_current_command_button"),
-      ) {
-        Icon(
-          imageVector =
-            if (value.isNotBlank()) Icons.Outlined.BookmarkBorder else Icons.Rounded.Bookmark,
-          contentDescription = "Simpan atau buka bookmark",
-          tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-      }
-
-      FilledTonalIconButton(
-        onClick = onSend,
-        modifier = Modifier.testTag("send_command_button"),
-      ) {
-        Icon(
-          imageVector = Icons.AutoMirrored.Rounded.Send,
-          contentDescription = stringResource(R.string.action_send),
-        )
       }
     }
   }
