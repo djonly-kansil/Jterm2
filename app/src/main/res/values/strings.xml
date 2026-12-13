@@ -1,0 +1,27 @@
+<resources>
+    <string name="app_name">JTerm</string>
+    <string name="status_disconnected">Terputus</string>
+    <string name="status_discovering">Mendeteksi mDNS…</string>
+    <string name="status_pairing_ready">Siap Pairing</string>
+    <string name="status_pairing">Memasangkan…</string>
+    <string name="status_connecting">Menghubungkan…</string>
+    <string name="status_connected">Terhubung</string>
+    <string name="action_pair_connect">Pairing &amp; Hubungkan</string>
+    <string name="action_reconnect">Hubungkan Ulang</string>
+    <string name="action_disconnect">Putuskan</string>
+    <string name="action_bookmarks">Snippet &amp; Riwayat</string>
+    <string name="action_export_log">Ekspor Log</string>
+    <string name="action_share_log">Bagikan Log</string>
+    <string name="action_clear_log">Bersihkan Terminal</string>
+    <string name="action_send">Kirim</string>
+    <string name="hint_command_input">Ketik perintah shell…</string>
+    <string name="notif_channel_pairing_name">Pairing Wireless Debugging</string>
+    <string name="notif_channel_pairing_desc">Notifikasi interaktif untuk memasukkan kode pairing ADB 6 digit dari Opsi Pengembang</string>
+    <string name="notif_pairing_title">Port Pairing ADB Terdeteksi</string>
+    <string name="notif_pairing_text">Masukkan 6 digit kode pairing dari Wireless Debugging (%1$s:%2$d)</string>
+    <string name="notif_pairing_input_hint">Kode pairing 6 digit</string>
+    <string name="notif_pairing_action">Pasangkan</string>
+    <string name="notif_pairing_success_title">Pairing Berhasil</string>
+    <string name="notif_pairing_success_text">Perangkat terpasang. Membuka sesi shell JTerm…</string>
+    <string name="notif_pairing_failed_title">Pairing Gagal</string>
+</resources>

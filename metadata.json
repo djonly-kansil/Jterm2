@@ -1,0 +1,6 @@
+{
+  "name": "JTerm",
+  "description": "Standalone Android ADB Wireless Debugging terminal with mDNS auto-discovery, notification pairing, quick key toolbar, and command bookmarks.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
